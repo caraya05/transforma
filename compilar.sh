@@ -31,7 +31,8 @@ if [ ! -f build/AppIcon.icns ] || [ icono.conf -nt build/AppIcon.icns ]; then
 fi
 cp build/AppIcon.icns build/Transforma.app/Contents/Resources/
 
-codesign --force --deep --sign - build/Transforma.app
+# Requisito fijo: macOS reconoce la app por su identificador y conserva los permisos al actualizar.
+codesign --force --deep --sign - -r='designated => identifier "io.github.caraya05.transforma"' build/Transforma.app
 
 if [ "${1:-}" = "--zip" ]; then
   rm -f build/Transforma.zip
