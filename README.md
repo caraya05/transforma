@@ -14,6 +14,17 @@
   · macOS 26 o posterior · Apple silicon e Intel · Gratis y de código abierto
 </p>
 
+<p align="center">
+  <a href="https://github.com/caraya05/transforma/releases/latest"><img src="https://img.shields.io/github/v/release/caraya05/transforma?label=versi%C3%B3n&color=orange" alt="Versión"></a>
+  <a href="https://github.com/caraya05/transforma/releases"><img src="https://img.shields.io/github/downloads/caraya05/transforma/total?label=descargas" alt="Descargas"></a>
+  <img src="https://img.shields.io/badge/macOS-26%2B-black?logo=apple" alt="macOS 26 o posterior">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-blue" alt="Licencia MIT"></a>
+</p>
+
+<p align="center">
+  <img src="docs/ventana.png" width="820" alt="Transforma con fotos y audio listos para convertir">
+</p>
+
 ---
 
 ## Qué hace
@@ -50,6 +61,14 @@ Alternativa gratuita a Permute y a las webs de conversión.
 
 Todo se convierte **en tu Mac**, con las herramientas del propio sistema (ImageIO y AVFoundation). Nada se sube a internet. Sin cuentas ni estadísticas.
 
+## Preguntas frecuentes
+
+- **¿Por qué macOS dice que no puede comprobar la app?** Porque no está firmada con una cuenta de desarrollador de pago de Apple (cuesta 99 $ al año). El código está aquí, a la vista. Ábrela una vez con «Abrir igualmente» (ver arriba) y no vuelve a preguntar.
+- **¿Cómo la actualizo?** Descarga la versión nueva y reemplaza la app en **Aplicaciones**. Tus datos y ajustes se conservan.
+- **¿Cómo la desinstalo?** Arrástrala a la Papelera, o usa [Barrido](https://github.com/caraya05/barrido) para quitarla junto con sus ajustes.
+- **¿Pierdo calidad?** En fotos eliges la calidad tú. «Convertir a MP4» usa la máxima calidad; las opciones de comprimir sí reducen calidad a cambio de pesar mucho menos.
+- **¿Se borra el original?** Nunca. El resultado se guarda aparte, con otro nombre si ya existe uno igual.
+
 ## Compilar desde el código
 
 ```bash
@@ -62,12 +81,14 @@ open build/Transforma.app
 
 ## Más apps de la misma familia
 
-| | |
-|---|---|
-| [**Faro**](https://github.com/caraya05/faro) | Recordatorios a pantalla completa que no se te escapan. |
-| [**Barrido**](https://github.com/caraya05/barrido) | Desinstala apps del todo, con los archivos que dejan escondidos. |
-| [**Folio**](https://github.com/caraya05/folio) | Une, ordena, firma y comprime PDFs. |
-| [**Burbuja**](https://github.com/caraya05/burbuja) | Graba tu pantalla con tu cámara en una burbuja. |
+Todas gratis, de código abierto y sin enviar nada a internet.
+
+| | | |
+|---|---|---|
+| <img src="https://raw.githubusercontent.com/caraya05/faro/main/docs/icono.png" width="40" alt=""> | [**Faro**](https://github.com/caraya05/faro) | Avisos a pantalla completa que no se te escapan. |
+| <img src="https://raw.githubusercontent.com/caraya05/barrido/main/docs/icono.png" width="40" alt=""> | [**Barrido**](https://github.com/caraya05/barrido) | Desinstala apps del todo, con los archivos que dejan escondidos. |
+| <img src="https://raw.githubusercontent.com/caraya05/folio/main/docs/icono.png" width="40" alt=""> | [**Folio**](https://github.com/caraya05/folio) | Une, ordena, firma y comprime PDFs. |
+| <img src="https://raw.githubusercontent.com/caraya05/burbuja/main/docs/icono.png" width="40" alt=""> | [**Burbuja**](https://github.com/caraya05/burbuja) | Graba tu pantalla con tu cámara en una burbuja. |
 
 ## Licencia
 
