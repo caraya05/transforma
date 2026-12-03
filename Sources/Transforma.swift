@@ -23,6 +23,28 @@ struct Archivo: Identifiable {
     var estado: Estado = .pendiente
     var salida: URL?
     var tamanoSalida: Int64?
+    /// Parte del vídeo o del audio que se quiere conservar (nil = entero).
+    var recorte: CMTimeRange?
+}
+
+/// Qué hacer con los datos escondidos de fotos y vídeos (ubicación, fecha, cámara…).
+enum Datos: String, CaseIterable, Identifiable {
+    case sinUbicacion, ninguno, todos
+    var id: String { rawValue }
+    var nombre: String {
+        switch self {
+        case .sinUbicacion: return "Quitar la ubicación"
+        case .ninguno: return "Quitar todos los datos"
+        case .todos: return "Conservarlo todo"
+        }
+    }
+    var detalle: String {
+        switch self {
+        case .sinUbicacion: return "Se conservan la fecha y la cámara, pero no dónde se hizo."
+        case .ninguno: return "Sin ubicación, fecha, cámara ni ningún otro dato."
+        case .todos: return "Incluida la ubicación: cuidado al compartir."
+        }
+    }
 }
 
 enum FormatoImagen: String, CaseIterable, Identifiable {
@@ -41,12 +63,13 @@ enum FormatoImagen: String, CaseIterable, Identifiable {
 }
 
 enum ModoVideo: String, CaseIterable, Identifiable {
-    case hevc1080, h264720, mp4, audio
+    case hevc1080, h264720, tamano, mp4, audio
     var id: String { rawValue }
     var nombre: String {
         switch self {
         case .hevc1080: return "Comprimir (1080p, buena calidad)"
         case .h264720: return "Comprimir más (720p, compatible con todo)"
+        case .tamano: return "Comprimir hasta un tamaño"
         case .mp4: return "Convertir a MP4 sin perder calidad"
         case .audio: return "Extraer solo el audio (M4A)"
         }
@@ -63,12 +86,59 @@ final class Modelo: ObservableObject {
     static let compartido = Modelo()
 
     @Published var archivos: [Archivo] = []
-    @Published var formato = FormatoImagen.jpg
-    @Published var calidad = 0.85
-    @Published var maxLado = 0
-    @Published var modoVideo = ModoVideo.hevc1080
-    @Published var carpetaDestino: URL?
     @Published var trabajando = false
+    @Published var recortando: UUID?
+
+    // Ajustes: se recuerdan para la próxima vez.
+    @Published var formato = FormatoImagen.jpg { didSet { guardarAjustes() } }
+    @Published var calidad = 0.85 { didSet { guardarAjustes() } }
+    @Published var maxLado = 0 { didSet { guardarAjustes() } }
+    @Published var modoVideo = ModoVideo.hevc1080 { didSet { guardarAjustes() } }
+    @Published var megas = 25 { didSet { guardarAjustes() } }
+    @Published var datos = Datos.sinUbicacion { didSet { guardarAjustes() } }
+    @Published var carpetaDestino: URL? { didSet { guardarAjustes() } }
+
+    private var cargando = false
+    private init() { cargarAjustes() }
+
+    private func cargarAjustes() {
+        // Al cargar no se guarda: si no, el primer ajuste cargado pisaría los demás con los valores por defecto.
+        cargando = true
+        defer { cargando = false }
+        let d = UserDefaults.standard
+        if let v = d.string(forKey: "formato").flatMap(FormatoImagen.init(rawValue:)) { formato = v }
+        if d.object(forKey: "calidad") != nil { calidad = min(max(d.double(forKey: "calidad"), 0.3), 1) }
+        if d.object(forKey: "maxLado") != nil { maxLado = d.integer(forKey: "maxLado") }
+        if let v = d.string(forKey: "modoVideo").flatMap(ModoVideo.init(rawValue:)) { modoVideo = v }
+        if d.object(forKey: "megas") != nil, d.integer(forKey: "megas") > 0 { megas = d.integer(forKey: "megas") }
+        if let v = d.string(forKey: "datos").flatMap(Datos.init(rawValue:)) { datos = v }
+        if let ruta = d.string(forKey: "carpetaDestino") {
+            var dir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: ruta, isDirectory: &dir), dir.boolValue {
+                carpetaDestino = URL(fileURLWithPath: ruta, isDirectory: true)
+            }
+        }
+    }
+
+    private func guardarAjustes() {
+        guard !cargando else { return }
+        let d = UserDefaults.standard
+        d.set(formato.rawValue, forKey: "formato")
+        d.set(calidad, forKey: "calidad")
+        d.set(maxLado, forKey: "maxLado")
+        d.set(modoVideo.rawValue, forKey: "modoVideo")
+        d.set(megas, forKey: "megas")
+        d.set(datos.rawValue, forKey: "datos")
+        d.set(carpetaDestino?.path, forKey: "carpetaDestino")
+    }
+
+    func fijarRecorte(_ id: UUID, _ rango: CMTimeRange?) {
+        guard let i = archivos.firstIndex(where: { $0.id == id }) else { return }
+        archivos[i].recorte = rango
+        archivos[i].estado = .pendiente
+        archivos[i].salida = nil
+        archivos[i].tamanoSalida = nil
+    }
 
     var hay: Set<Clase> { Set(archivos.map(\.clase)) }
     var pendientes: Int { archivos.filter { $0.estado == .pendiente && $0.clase != .otro }.count }
@@ -140,23 +210,34 @@ final class Modelo: ObservableObject {
                     switch a.clase {
                     case .imagen:
                         salida = destino(para: a, ext: formato.ext)
-                        let (f, c, l) = (formato, calidad, maxLado)
+                        let (f, c, l, d) = (formato, calidad, maxLado, datos)
                         try await Task.detached(priority: .userInitiated) {
-                            try Modelo.convertirImagen(a.url, a: salida, formato: f, calidad: c, maxLado: l)
+                            try Modelo.convertirImagen(a.url, a: salida, formato: f, calidad: c, maxLado: l, datos: d)
                         }.value
                     case .video:
                         let audio = modoVideo == .audio
-                        salida = destino(para: a, ext: audio ? "m4a" : "mp4",
-                                         sufijo: audio ? " (audio)" : modoVideo == .mp4 ? "" : " (comprimido)")
-                        try await Modelo.exportar(a.url, a: salida, modo: modoVideo) { p in
+                        let sufijo = audio ? " (audio)" : modoVideo == .mp4 ? (a.recorte == nil ? "" : " (recortado)") : " (comprimido)"
+                        salida = destino(para: a, ext: audio ? "m4a" : "mp4", sufijo: sufijo)
+                        let avance: @Sendable (Double) -> Void = { p in
                             Task { @MainActor in
                                 let m = Modelo.compartido
                                 if let j = m.archivos.firstIndex(where: { $0.id == a.id }) { m.archivos[j].estado = .convirtiendo(p) }
                             }
                         }
+                        if modoVideo == .tamano {
+                            let limite = Int64(megas) * 1_000_000
+                            if a.recorte == nil, a.tamano <= limite {
+                                throw Fallo("Ya ocupa menos de \(megas) MB: no hace falta comprimirlo")
+                            }
+                            try await Modelo.comprimirATamano(a.url, a: salida, bytes: limite, recorte: a.recorte,
+                                                              datos: datos, progreso: avance)
+                        } else {
+                            try await Modelo.exportar(a.url, a: salida, modo: modoVideo, recorte: a.recorte,
+                                                      datos: datos, progreso: avance)
+                        }
                     case .audio:
-                        salida = destino(para: a, ext: "m4a")
-                        try await Modelo.exportar(a.url, a: salida, modo: .audio) { _ in }
+                        salida = destino(para: a, ext: "m4a", sufijo: a.recorte == nil ? "" : " (recortado)")
+                        try await Modelo.exportar(a.url, a: salida, modo: .audio, recorte: a.recorte, datos: datos) { _ in }
                     case .otro:
                         continue
                     }
@@ -179,7 +260,7 @@ final class Modelo: ObservableObject {
     // MARK: Conversión de imágenes (ImageIO)
 
     nonisolated static func convertirImagen(_ url: URL, a destino: URL, formato: FormatoImagen,
-                                            calidad: Double, maxLado: Int) throws {
+                                            calidad: Double, maxLado: Int, datos: Datos) throws {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { throw Fallo("No se pudo leer la imagen") }
         var lado = maxLado
         if lado == 0, let p = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] {
@@ -208,14 +289,44 @@ final class Modelo: ObservableObject {
         guard let dest = CGImageDestinationCreateWithURL(destino as CFURL, formato.tipo.identifier as CFString, 1, nil) else {
             throw Fallo("Este Mac no puede crear archivos \(formato.rawValue)")
         }
-        let props: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: calidad]
+        var props: [CFString: Any] = [:]
+        if datos != .ninguno, var meta = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] {
+            if datos == .sinUbicacion {
+                meta.removeValue(forKey: kCGImagePropertyGPSDictionary)
+                if var iptc = meta[kCGImagePropertyIPTCDictionary] as? [CFString: Any] {
+                    for k in [kCGImagePropertyIPTCCity, kCGImagePropertyIPTCSubLocation, kCGImagePropertyIPTCProvinceState,
+                              kCGImagePropertyIPTCCountryPrimaryLocationName, kCGImagePropertyIPTCCountryPrimaryLocationCode] {
+                        iptc.removeValue(forKey: k)
+                    }
+                    meta[kCGImagePropertyIPTCDictionary] = iptc
+                }
+            }
+            // La imagen ya está girada y quizá reducida: la orientación y las medidas viejas ya no valen.
+            meta[kCGImagePropertyOrientation] = 1
+            if var tiff = meta[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
+                tiff[kCGImagePropertyTIFFOrientation] = 1
+                meta[kCGImagePropertyTIFFDictionary] = tiff
+            }
+            if var exif = meta[kCGImagePropertyExifDictionary] as? [CFString: Any] {
+                exif[kCGImagePropertyExifPixelXDimension] = img.width
+                exif[kCGImagePropertyExifPixelYDimension] = img.height
+                meta[kCGImagePropertyExifDictionary] = exif
+            }
+            for k in [kCGImagePropertyPixelWidth, kCGImagePropertyPixelHeight, kCGImagePropertyDepth,
+                      kCGImagePropertyHasAlpha, kCGImagePropertyColorModel, kCGImagePropertyProfileName,
+                      kCGImagePropertyPNGDictionary, kCGImagePropertyGIFDictionary, kCGImagePropertyHEICSDictionary] {
+                meta.removeValue(forKey: k)
+            }
+            props = meta
+        }
+        props[kCGImageDestinationLossyCompressionQuality] = calidad
         CGImageDestinationAddImage(dest, img, props as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { throw Fallo("No se pudo guardar la imagen") }
     }
 
     // MARK: Vídeo y audio (AVFoundation)
 
-    nonisolated static func exportar(_ url: URL, a destino: URL, modo: ModoVideo,
+    nonisolated static func exportar(_ url: URL, a destino: URL, modo: ModoVideo, recorte: CMTimeRange?, datos: Datos,
                                      progreso: @escaping @Sendable (Double) -> Void) async throws {
         let asset = AVURLAsset(url: url)
         if modo == .audio, (try? await asset.loadTracks(withMediaType: .audio))?.isEmpty ?? true {
@@ -229,13 +340,21 @@ final class Modelo: ObservableObject {
         switch modo {
         case .hevc1080: preset = AVAssetExportPresetHEVC1920x1080; tipo = .mp4
         case .h264720: preset = AVAssetExportPreset1280x720; tipo = .mp4
-        case .mp4: preset = AVAssetExportPresetHighestQuality; tipo = .mp4
+        case .mp4:
+            // Si el vídeo ya va en un formato que cabe en MP4, se copia tal cual: sin volver a comprimir.
+            let directo = await AVAssetExportSession.compatibility(ofExportPreset: AVAssetExportPresetPassthrough,
+                                                                     with: asset, outputFileType: .mp4)
+            preset = directo ? AVAssetExportPresetPassthrough : AVAssetExportPresetHighestQuality
+            tipo = .mp4
         case .audio: preset = AVAssetExportPresetAppleM4A; tipo = .m4a
+        case .tamano: throw Fallo("Modo no válido aquí")
         }
         guard let s = AVAssetExportSession(asset: asset, presetName: preset) else {
             throw Fallo("Este archivo no se puede convertir así")
         }
         s.shouldOptimizeForNetworkUse = true
+        if let recorte { s.timeRange = recorte }
+        s.metadata = try await metadatos(de: asset, datos: datos)
         let vigilante = Task {
             for await estado in s.states(updateInterval: 0.25) {
                 if case .exporting(let p) = estado { progreso(p.fractionCompleted) }
@@ -243,6 +362,18 @@ final class Modelo: ObservableObject {
         }
         defer { vigilante.cancel() }
         try await s.export(to: destino, as: tipo)
+    }
+
+    /// Los datos del vídeo que se copian al resultado, según lo elegido.
+    nonisolated static func metadatos(de asset: AVAsset, datos: Datos) async throws -> [AVMetadataItem] {
+        if datos == .ninguno { return [] }
+        let todos = (try? await asset.load(.metadata)) ?? []
+        if datos == .todos { return todos }
+        return todos.filter { item in
+            let id = (item.identifier?.rawValue ?? "").lowercased()
+            let clave = ((item.key as? String) ?? "").lowercased()
+            return !id.contains("location") && !clave.contains("location") && !id.contains("©xyz") && !clave.contains("©xyz")
+        }
     }
 }
 
@@ -284,6 +415,11 @@ struct VistaPrincipal: View {
         .frame(minWidth: 860, minHeight: 540)
         .tint(Color(red: 0.6, green: 0.32, blue: 0.85))
         .containerBackground(.ultraThinMaterial, for: .window)
+        .sheet(isPresented: Binding(get: { m.recortando != nil }, set: { if !$0 { m.recortando = nil } })) {
+            if let id = m.recortando, let a = m.archivos.first(where: { $0.id == id }) {
+                HojaRecorte(archivo: a).environmentObject(m)
+            }
+        }
         .toolbar {
             Button { m.elegirArchivos() } label: { Label("Añadir archivos", systemImage: "plus") }
             if !m.archivos.isEmpty {
@@ -307,6 +443,11 @@ struct FilaArchivo: View {
                     Text(a.clase.rawValue)
                     Text("·")
                     Text(tamanoTexto(a.tamano))
+                    if let r = a.recorte {
+                        Text("·")
+                        Label("\(tiempoTexto(r.start)) – \(tiempoTexto(r.end))", systemImage: "scissors")
+                            .labelStyle(.titleAndIcon)
+                    }
                     if let t = a.tamanoSalida {
                         Image(systemName: "arrow.right")
                         Text(tamanoTexto(t)).foregroundStyle(t < a.tamano ? .green : .secondary)
@@ -318,6 +459,18 @@ struct FilaArchivo: View {
             Spacer()
             switch a.estado {
             case .pendiente:
+                if a.clase == .video || a.clase == .audio {
+                    Button { m.recortando = a.id } label: { Image(systemName: "scissors") }
+                        .buttonStyle(.borderless)
+                        .help(a.recorte == nil ? "Recortar: quedarse solo con una parte" : "Cambiar el recorte")
+                        .disabled(m.trabajando)
+                    if a.recorte != nil {
+                        Button { m.fijarRecorte(a.id, nil) } label: { Image(systemName: "arrow.uturn.backward.circle") }
+                            .buttonStyle(.borderless)
+                            .help("Quitar el recorte")
+                            .disabled(m.trabajando)
+                    }
+                }
                 Button { m.quitar(a.id) } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.borderless).foregroundStyle(.secondary).disabled(m.trabajando)
             case .convirtiendo(let p):
@@ -378,6 +531,18 @@ struct Opciones: View {
                         }
                         .pickerStyle(.radioGroup)
                         .labelsHidden()
+                        if m.modoVideo == .tamano {
+                            Picker("Que ocupe menos de", selection: $m.megas) {
+                                Text("8 MB").tag(8)
+                                Text("16 MB (WhatsApp)").tag(16)
+                                Text("25 MB (correo)").tag(25)
+                                Text("50 MB").tag(50)
+                                Text("100 MB").tag(100)
+                                Text("500 MB").tag(500)
+                            }
+                        }
+                        Label("Para quedarte solo con una parte, pulsa la tijera de cada vídeo.", systemImage: "scissors")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 if m.hay.contains(.audio) {
@@ -385,6 +550,15 @@ struct Opciones: View {
                         Label("Se convertirá a M4A (AAC), que funciona en todos los dispositivos de Apple.",
                               systemImage: "waveform")
                             .font(.callout)
+                    }
+                }
+                if m.hay.contains(.imagen) || m.hay.contains(.video) || m.archivos.isEmpty {
+                    Section("Ubicación y otros datos") {
+                        Picker("Datos", selection: $m.datos) {
+                            ForEach(Datos.allCases) { Text($0.nombre).tag($0) }
+                        }
+                        .labelsHidden()
+                        Text(m.datos.detalle).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Section("Guardar en") {
@@ -428,9 +602,28 @@ struct Opciones: View {
 // MARK: - App
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let servicio = Servicio()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // «Convertir con Transforma» en el menú del clic derecho del Finder (Servicios).
+        NSApp.servicesProvider = servicio
+        NSUpdateDynamicServices()
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func application(_ application: NSApplication, open urls: [URL]) {
         MainActor.assumeIsolated { Modelo.compartido.anadir(urls) }
+    }
+}
+
+/// Recibe los archivos elegidos en el Finder con clic derecho › Servicios › Convertir con Transforma.
+final class Servicio: NSObject {
+    @objc func convertirArchivos(_ pb: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        MainActor.assumeIsolated {
+            Modelo.compartido.anadir(urls)
+            NSApp.activate()
+        }
     }
 }
 

@@ -35,16 +35,22 @@ Arrastra archivos (o una carpeta entera) a la ventana, elige qué quieres y puls
 - Convertir a **JPG, PNG, HEIC o TIFF**. Ideal para pasar las fotos HEIC del iPhone a JPG.
 - Cambiar el tamaño: original, 3840, 2048, 1280 u 800 px (lado mayor).
 - Elegir la calidad. Respeta la orientación de la foto; en JPG, la transparencia se rellena de blanco.
+- **Quitar la ubicación** al convertir (para compartir fotos sin que se sepa dónde se hicieron), conservando la fecha y la cámara. También puedes quitar todos los datos o conservarlo todo.
 
 **Vídeos** (MOV, MP4, M4V…)
 - **Comprimir** en 1080p (HEVC, buena calidad) o **comprimir más** en 720p (H.264, compatible con todo).
-- **Convertir a MP4** sin perder calidad.
+- **Comprimir hasta un tamaño**: elige «menos de 16 MB» para WhatsApp, «menos de 25 MB» para el correo… y Transforma calcula la calidad justa para que quepa.
+- **Recortar**: pulsa la tijera de un vídeo o audio y quédate solo con la parte que quieras, con vista previa.
+- **Convertir a MP4** sin perder calidad (si el vídeo ya es compatible, se copia tal cual, sin volver a comprimir).
+- La ubicación se quita también de los vídeos (como en las fotos).
 - **Extraer solo el audio** (M4A).
 
 **Audio** (MP3, WAV, AIFF…)
 - Convertir a **M4A (AAC)**.
 
-Además: barra de progreso por archivo, tamaño antes y después, y el resultado se guarda **junto al original** (sin sobrescribirlo nunca) o en la carpeta que elijas.
+Además: barra de progreso por archivo, tamaño antes y después, y el resultado se guarda **junto al original** (sin sobrescribirlo nunca) o en la carpeta que elijas. **Recuerda tus ajustes** para la próxima vez.
+
+**Desde el Finder**: haz clic derecho sobre fotos, vídeos o audios › **Servicios › Convertir con Transforma** (o **Abrir con › Transforma**) y se añaden a la lista sin buscarlos.
 
 Alternativa gratuita a Permute y a las webs de conversión.
 
@@ -100,6 +106,6 @@ Todas gratis, de código abierto y sin enviar nada a internet.
 <details>
 <summary><b>English</b></summary>
 
-**Transforma** is a drag-and-drop converter for Mac: images to JPG/PNG/HEIC/TIFF with resizing and quality control; videos compressed to 1080p HEVC or 720p H.264, converted to MP4, or audio extracted to M4A; audio to M4A. Everything runs locally with ImageIO and AVFoundation — nothing is uploaded. macOS 26+, universal. [Download](https://github.com/caraya05/transforma/releases/latest/download/Transforma.zip). MIT license.
+**Transforma** is a drag-and-drop converter for Mac: images to JPG/PNG/HEIC/TIFF with resizing, quality control and location removal; videos compressed to 1080p HEVC, 720p H.264 or to a target size (e.g. under 16 MB), trimmed with a preview, converted to MP4, or audio extracted to M4A; audio to M4A. Remembers your settings and adds a Finder service (right-click › Services › Convertir con Transforma). Everything runs locally with ImageIO and AVFoundation — nothing is uploaded. macOS 26+, universal. [Download](https://github.com/caraya05/transforma/releases/latest/download/Transforma.zip). MIT license.
 
 </details>
