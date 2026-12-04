@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/ventana.png" width="820" alt="Transforma con fotos y audio listos para convertir">
+  <img src="docs/ventana.png" width="820" alt="Transforma con fotos, audio y un vídeo listos para convertir, con la tijera para recortar">
 </p>
 
 ---
