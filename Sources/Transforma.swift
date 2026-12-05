@@ -447,7 +447,6 @@ struct VistaPrincipal: View {
                 Button { m.limpiar() } label: { Label("Vaciar lista", systemImage: "xmark.circle") }
                     .disabled(m.trabajando)
             }
-            BotonMarcaDesarrollador()
         }
     }
 }
@@ -664,5 +663,6 @@ struct TransformaApp: App {
             VistaPrincipal().environmentObject(modelo)
         }
         .defaultSize(width: 940, height: 600)
+        .commands { ComandosAcercaDe() }
     }
 }
