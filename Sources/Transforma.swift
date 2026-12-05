@@ -97,6 +97,16 @@ final class Modelo: ObservableObject {
     @Published var megas = 25 { didSet { guardarAjustes() } }
     @Published var datos = Datos.sinUbicacion { didSet { guardarAjustes() } }
     @Published var carpetaDestino: URL? { didSet { guardarAjustes() } }
+    @Published var widgetActivo = false { didSet { guardarAjustes(); sincronizarBuzon() } }
+    @Published var widgetFijo = false { didSet { guardarAjustes(); sincronizarBuzon() } }
+    @Published var widgetEncima = false { didSet { guardarAjustes(); sincronizarBuzon() } }
+
+    private func sincronizarBuzon() {
+        guard !cargando else { return }
+        DispatchQueue.main.async {
+            ControladorBuzon.compartido.sincronizar(con: Modelo.compartido)
+        }
+    }
 
     private var cargando = false
     private init() { cargarAjustes() }
@@ -118,6 +128,9 @@ final class Modelo: ObservableObject {
                 carpetaDestino = URL(fileURLWithPath: ruta, isDirectory: true)
             }
         }
+        widgetActivo = d.bool(forKey: "widgetActivo")
+        widgetFijo = d.bool(forKey: "widgetFijo")
+        widgetEncima = d.bool(forKey: "widgetEncima")
     }
 
     private func guardarAjustes() {
@@ -130,6 +143,9 @@ final class Modelo: ObservableObject {
         d.set(megas, forKey: "megas")
         d.set(datos.rawValue, forKey: "datos")
         d.set(carpetaDestino?.path, forKey: "carpetaDestino")
+        d.set(widgetActivo, forKey: "widgetActivo")
+        d.set(widgetFijo, forKey: "widgetFijo")
+        d.set(widgetEncima, forKey: "widgetEncima")
     }
 
     func fijarRecorte(_ id: UUID, _ rango: CMTimeRange?) {
@@ -422,10 +438,16 @@ struct VistaPrincipal: View {
         }
         .toolbar {
             Button { m.elegirArchivos() } label: { Label("Añadir archivos", systemImage: "plus") }
+            Button { m.widgetActivo.toggle() } label: {
+                Label(m.widgetActivo ? "Ocultar buzón" : "Buzón en escritorio",
+                      systemImage: m.widgetActivo ? "tray.and.arrow.down.fill" : "tray.and.arrow.down")
+            }
+            .help("Muestra un pequeño buzón flotante en el escritorio para convertir arrastrando archivos.")
             if !m.archivos.isEmpty {
                 Button { m.limpiar() } label: { Label("Vaciar lista", systemImage: "xmark.circle") }
                     .disabled(m.trabajando)
             }
+            BotonMarcaDesarrollador()
         }
     }
 }
@@ -608,9 +630,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // «Convertir con Transforma» en el menú del clic derecho del Finder (Servicios).
         NSApp.servicesProvider = servicio
         NSUpdateDynamicServices()
+        DispatchQueue.main.async {
+            ControladorBuzon.compartido.sincronizar(con: Modelo.compartido)
+        }
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        MainActor.assumeIsolated { !Modelo.compartido.widgetActivo }
+    }
     func application(_ application: NSApplication, open urls: [URL]) {
         MainActor.assumeIsolated { Modelo.compartido.anadir(urls) }
     }
